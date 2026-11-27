@@ -119,8 +119,11 @@ class RagGenerator:
         # Prior turns — lets the model know what it already said/asked,
         # so it doesn't repeat itself or re-ask for contact info.
         if history:
-            for turn in history[-10:]:
-                messages.append({"role": turn["role"], "content": turn["content"]})
+            for turn in history:
+                messages.append({
+                    "role": turn["role"],
+                    "content": turn["content"]
+                })
 
         user_prompt = (
             f"Context:\n{context}\n\n"
@@ -130,6 +133,7 @@ class RagGenerator:
 
         return messages
 
+
     @traceable(name="LLM Generation")
     def generate(
         self,
@@ -137,9 +141,52 @@ class RagGenerator:
         retrieved_docs: list[dict],
         history: list[dict] = None,
         stream: bool = False,
-        temperature: float = 0.3,):
-        
-        messages = self.build_messages(query,retrieved_docs,history)
+        temperature: float = 0.3,
+    ):
+
+        history = history or []
+
+        import tiktoken
+        encoding = tiktoken.get_encoding("cl100k_base")
+
+        messages = self.build_messages(query, retrieved_docs, history)
+
+        print("\n========== CONTEXT BREAKDOWN ==========")
+
+        print(f"History messages: {len(history)}")
+
+        history_tokens = sum(
+            len(encoding.encode(message["content"]))
+            for message in history
+        )
+        print(f"History tokens: {history_tokens}")
+
+        print(f"Retrieved chunks: {len(retrieved_docs)}")
+
+        context = self.build_context(retrieved_docs)
+        context_tokens = len(encoding.encode(context))
+
+        print(f"Retrieved context tokens: {context_tokens}")
+
+        query_tokens = len(encoding.encode(query))
+        print(f"Current query tokens: {query_tokens}")
+
+        print("=======================================\n")
+
+        print("\n========== PROMPT BREAKDOWN ==========")
+
+        for message in messages:
+            content = message["content"]
+            tokens = len(encoding.encode(content))
+
+            print(
+                f"{message['role'].upper()}: "
+                f"{tokens} tokens | "
+                f"{len(content)} characters"
+            )
+
+        print("Retrieved chunks:", len(retrieved_docs))
+        print("======================================")
 
         try:
             if stream:
@@ -151,14 +198,19 @@ class RagGenerator:
                 temperature=temperature,
                 max_tokens=400,
             )
+
+            print("Actual Groq prompt tokens:", response.usage.prompt_tokens)
+            print("Actual Groq completion tokens:", response.usage.completion_tokens)
+
             return response.choices[0].message.content
 
         except Exception as e:
-            print(f"\n[GENERATION ERROR]")
+            print("\n[GENERATION ERROR]")
             print(f"Query: {query}")
             print(f"Error type: {type(e).__name__}")
             print(f"Error: {e}")
             return None
+
 
     def _generate_stream(self, messages: list[dict], temperature: float):
         """Yields text chunks as they arrive."""

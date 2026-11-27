@@ -171,6 +171,7 @@ tenacity==9.1.4
 termcolor==3.3.0
 thinc==8.3.13
 threadpoolctl==3.6.0
+tiktoken==0.14.0
 tld==0.13.2
 tokenizers==0.22.2
 torch==2.13.0

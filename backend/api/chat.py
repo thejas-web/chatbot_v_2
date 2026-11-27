@@ -112,7 +112,7 @@ def get_or_create_session(
 def get_recent_history(
     db: Session,
     session: ChatSession,
-    limit: int = 10
+    limit: int = 4
 ) -> list[dict]:
 
     rows = (
@@ -220,6 +220,7 @@ async def chat(
         top_k=TOP_K,
         score_threshold=request.score_threshold,
     )
+
 
     # --------------------------------------------------
     # GENERATE ANSWER

@@ -1,13 +1,14 @@
-import re
 import requests
+
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse
+
+from backend.ingestion.extract import convert_html_to_markdown
 
 
 DEFAULT_TIMEOUT = 30
 
 
-# Same selectors used by the original sitemap scraper.
 REMOVE_SELECTORS = [
     "header",
     "nav",
@@ -35,18 +36,12 @@ REMOVE_SELECTORS = [
 
 def extract_clean_text(html: str) -> tuple[str, str]:
     """
-    Extract clean text and page title from HTML.
-
-    Uses the same scraping/cleanup logic as the original
-    sitemap scraper.
+    Extract clean structured Markdown and page title from HTML.
     """
 
     soup = BeautifulSoup(html, "lxml")
 
-    # ---------------------------------------------
-    # PAGE TITLE
-    # ---------------------------------------------
-
+    # Extract page title.
     title_tag = soup.find("title")
 
     title = (
@@ -55,10 +50,7 @@ def extract_clean_text(html: str) -> tuple[str, str]:
         else ""
     )
 
-    # ---------------------------------------------
-    # PREFER MAIN CONTENT
-    # ---------------------------------------------
-
+    # Prefer the main page content.
     content = (
         soup.find("main")
         or soup.find("article")
@@ -66,40 +58,25 @@ def extract_clean_text(html: str) -> tuple[str, str]:
     )
 
     if content is None:
-        return "", ""
+        return "", title
 
-    # ---------------------------------------------
-    # REMOVE UNWANTED ELEMENTS
-    # ---------------------------------------------
-
+    # Remove unwanted elements.
     for selector in REMOVE_SELECTORS:
         for tag in content.select(selector):
             tag.decompose()
 
-    # ---------------------------------------------
-    # EXTRACT TEXT
-    # ---------------------------------------------
-
-    text = content.get_text(
-        separator="\n",
-        strip=True
+    # Convert cleaned HTML into structured Markdown.
+    markdown = convert_html_to_markdown(
+        str(content),
+        name="web_page.html",
     )
 
-    # ---------------------------------------------
-    # NORMALIZE WHITESPACE
-    # ---------------------------------------------
-
-    text = re.sub(r"\n{3,}", "\n\n", text)
-
-    return text, title
+    return markdown, title
 
 
 def scrape_single_url(url: str) -> dict:
     """
-    Scrape one URL and return its cleaned content.
-
-    Unlike the original scraper, this function processes
-    only the URL provided by the admin.
+    Scrape one URL and return its cleaned Markdown content.
     """
 
     url = url.strip()
@@ -107,10 +84,7 @@ def scrape_single_url(url: str) -> dict:
     if not url:
         raise ValueError("URL cannot be empty.")
 
-    # ---------------------------------------------
-    # VALIDATE URL
-    # ---------------------------------------------
-
+    # Validate URL.
     parsed = urlparse(url)
 
     if parsed.scheme not in {"http", "https"}:
@@ -118,10 +92,7 @@ def scrape_single_url(url: str) -> dict:
             "Only HTTP and HTTPS URLs are supported."
         )
 
-    # ---------------------------------------------
-    # FETCH URL
-    # ---------------------------------------------
-
+    # Fetch URL.
     response = requests.get(
         url,
         timeout=DEFAULT_TIMEOUT,
@@ -135,10 +106,7 @@ def scrape_single_url(url: str) -> dict:
 
     response.raise_for_status()
 
-    # ---------------------------------------------
-    # CHECK CONTENT TYPE
-    # ---------------------------------------------
-
+    # Check content type.
     content_type = (
         response.headers
         .get("content-type", "")
@@ -151,31 +119,20 @@ def scrape_single_url(url: str) -> dict:
             f"Content-Type: {content_type}"
         )
 
-    # ---------------------------------------------
-    # CLEAN PAGE
-    # ---------------------------------------------
-
-    text, title = extract_clean_text(
+    # Clean and convert page.
+    markdown, title = extract_clean_text(
         response.text
     )
 
-    # ---------------------------------------------
-    # VALIDATE EXTRACTED CONTENT
-    # ---------------------------------------------
-
-    if len(text.strip()) < 100:
+    if len(markdown.strip()) < 100:
         raise ValueError(
             "The page did not contain enough readable "
             "text to ingest."
         )
 
-    # ---------------------------------------------
-    # RETURN
-    # ---------------------------------------------
-
     return {
         "url": url,
         "title": title or url,
-        "text": text,
-        "char_count": len(text),
+        "text": markdown,
+        "char_count": len(markdown),
     }

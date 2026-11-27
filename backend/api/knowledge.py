@@ -19,7 +19,7 @@ from backend.db.database import get_db
 from backend.db.models import KnowledgeDocument
 
 from backend.ingestion.ingest import IngestionService
-
+from backend.api.chat import retriever
 
 # ==================================================
 # CONFIG
@@ -43,6 +43,10 @@ UPLOAD_DIR.mkdir(
     parents=True,
     exist_ok=True,
 )
+
+def refresh_bm25():
+    retriever.refresh_bm25_index()
+    print("BM25 index refreshed successfully.")
 
 
 # ==================================================
@@ -127,6 +131,7 @@ def process_file_ingestion(
             )
 
             db.commit()
+            refresh_bm25()
 
         except Exception as e:
 
@@ -212,6 +217,7 @@ def process_url_ingestion(
             )
 
             db.commit()
+            refresh_bm25()
 
         except Exception as e:
 
@@ -682,6 +688,7 @@ def process_file_reindex(
             ingestion_service.delete_vectors(
                 document.id
             )
+            refresh_bm25()
 
             # --------------------------------------
             # INGEST AGAIN
@@ -704,6 +711,7 @@ def process_file_reindex(
             )
 
             db.commit()
+            refresh_bm25()
 
         except Exception as e:
 
@@ -767,6 +775,7 @@ def process_url_reindex(
             ingestion_service.delete_vectors(
                 document.id
             )
+            refresh_bm25()
 
             # --------------------------------------
             # SCRAPE + INGEST AGAIN
@@ -789,6 +798,7 @@ def process_url_reindex(
             )
 
             db.commit()
+            refresh_bm25()
 
         except Exception as e:
 
@@ -875,6 +885,7 @@ def delete_knowledge_document(
         ingestion_service.delete_vectors(
             document.id
         )
+        refresh_bm25()
 
     except Exception as e:
 
