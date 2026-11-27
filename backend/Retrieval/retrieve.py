@@ -202,6 +202,11 @@ class RagRetriever:
             for document in self.bm25_docs
         ]
 
+        if not tokenized_corpus:
+            self.bm25 = None
+            print("BM25 index is empty. No documents available.")
+            return
+
         self.bm25 = BM25Okapi(tokenized_corpus)
 
         print(f"BM25 index refreshed: {len(self.bm25_docs)} chunks indexed")
